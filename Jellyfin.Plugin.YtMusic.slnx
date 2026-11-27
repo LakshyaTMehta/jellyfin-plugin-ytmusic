@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Jellyfin.Plugin.YtMusic/Jellyfin.Plugin.YtMusic.csproj" />
+  <Project Path="Jellyfin.Plugin.YtMusic.Tests/Jellyfin.Plugin.YtMusic.Tests.csproj" />
+</Solution>
