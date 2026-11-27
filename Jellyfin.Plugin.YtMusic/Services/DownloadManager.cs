@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using Jellyfin.Plugin.YtMusic.Models;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Library;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.YtMusic.Services;
+
+/// <summary>
+/// Downloads queued videos one at a time and tells Jellyfin about new files.
+/// </summary>
+public sealed class DownloadManager : BackgroundService
+{
+    private const int MaxJobsKept = 200;
+
+    private readonly Channel<DownloadJob> _channel = Channel.CreateUnbounded<DownloadJob>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly ConcurrentDictionary<Guid, DownloadJob> _jobs = new();
+    private readonly YtDlpClient _client;
+    private readonly LibraryIndex _index;
+    private readonly ILibraryMonitor _libraryMonitor;
+    private readonly IApplicationPaths _paths;
+    private readonly ILogger<DownloadManager> _logger;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DownloadManager"/> class.
+    /// </summary>
+    /// <param name="client">The yt-dlp client.</param>
+    /// <param name="index">The library index.</param>
+    /// <param name="libraryMonitor">Jellyfin's library monitor.</param>
+    /// <param name="paths">The application paths.</param>
+    /// <param name="logger">The logger.</param>
+    public DownloadManager(YtDlpClient client, LibraryIndex index, ILibraryMonitor libraryMonitor, IApplicationPaths paths, ILogger<DownloadManager> logger)
+    {
+        _client = client;
+        _index = index;
+        _libraryMonitor = libraryMonitor;
+        _paths = paths;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Gets recent jobs, newest first.
+    /// </summary>
+    public IReadOnlyList<DownloadJob> Jobs => _jobs.Values.OrderByDescending(j => j.CreatedAt).ToList();
+
+    /// <summary>
+    /// Queues a video, unless it's already queued or running.
+    /// </summary>
+    /// <param name="videoId">The validated video id.</param>
+    /// <param name="title">The title to show while queued.</param>
+    /// <param name="thumbnailUrl">The thumbnail URL to show.</param>
+    /// <returns>The new or existing job.</returns>
+    public DownloadJob Enqueue(string videoId, string title, string thumbnailUrl)
+    {
+        if (!LinkClassifier.IsVideoId(videoId))
+        {
+            throw new ArgumentException("Not a YouTube video id.", nameof(videoId));
+        }
+
+        var active = _jobs.Values.FirstOrDefault(j => j.VideoId == videoId && j.State is JobState.Queued or JobState.Downloading or JobState.Processing);
+        if (active is not null)
+        {
+            return active;
+        }
+
+        var job = new DownloadJob(videoId, title, thumbnailUrl);
+        _jobs[job.Id] = job;
+        Trim();
+        _channel.Writer.TryWrite(job);
+        return job;
+    }
+
+    /// <inheritdoc />
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await foreach (var job in _channel.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+        {
+            await RunJobAsync(job, stoppingToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task RunJobAsync(DownloadJob job, CancellationToken cancellationToken)
+    {
+        var libraryPath = Plugin.Instance?.Configuration.LibraryPath ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(libraryPath))
+        {
+            Fail(job, "No library folder is set. Choose one in the Settings tab.");
+            return;
+        }
+
+        if (_index.Contains(libraryPath, job.VideoId))
+        {
+            job.State = JobState.Done;
+            job.Percent = 100;
+            return;
+        }
+
+        var tempPath = Path.Combine(_paths.TempDirectory, "ytmusic");
+        try
+        {
+            Directory.CreateDirectory(libraryPath);
+            Directory.CreateDirectory(tempPath);
+            job.State = JobState.Downloading;
+            // Reported synchronously, so no late update can overwrite Done.
+            var progress = new InlineProgress(p =>
+            {
+                job.Percent = p;
+                if (p >= 100)
+                {
+                    job.State = JobState.Processing;
+                }
+            });
+
+            var file = await _client.DownloadAsync(job.VideoId, libraryPath, tempPath, progress, cancellationToken).ConfigureAwait(false);
+            job.FilePath = file;
+            job.Percent = 100;
+            job.State = JobState.Done;
+            _index.Add(job.VideoId);
+
+            // Picks the new file up without a full library scan.
+            _libraryMonitor.ReportFileSystemChanged(file);
+            _logger.LogInformation("Downloaded {VideoId} to {Path}", job.VideoId, file);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            Fail(job, "Cancelled because Jellyfin is shutting down.");
+        }
+        catch (YtDlpException ex)
+        {
+            Fail(job, ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Fail(job, "Can't write to the library folder: " + ex.Message);
+        }
+    }
+
+    private void Fail(DownloadJob job, string message)
+    {
+        job.State = JobState.Failed;
+        job.Error = message;
+        _logger.LogWarning("Download of {VideoId} failed: {Message}", job.VideoId, message);
+    }
+
+    private void Trim()
+    {
+        foreach (var old in _jobs.Values
+            .Where(j => j.State is JobState.Done or JobState.Failed)
+            .OrderByDescending(j => j.CreatedAt)
+            .Skip(MaxJobsKept))
+        {
+            _jobs.TryRemove(old.Id, out _);
+        }
+    }
+
+    private sealed class InlineProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+}
