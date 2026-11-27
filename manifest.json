@@ -1,1 +1,20 @@
-[]
+[
+    {
+        "guid": "7e846afc-8679-4ea4-802c-20adf1d6b7fd",
+        "name": "YtMusic",
+        "description": "Adds a YouTube page to the Jellyfin menu. Search all of YouTube or paste a video or playlist link, preview results with thumbnails, play them in an embedded player, and download the audio (via yt-dlp) straight into a music library so it appears on every Jellyfin client.\n",
+        "overview": "Search YouTube, play it embedded and download audio into your library",
+        "owner": "LakshyaTMehta",
+        "category": "General",
+        "versions": [
+            {
+                "version": "1.1.0.0",
+                "changelog": "Add downloads to Jellyfin right away by refreshing only the song's folder, instead of waiting for the library monitor, and add \"Refresh in Jellyfin\" to finished downloads.\n",
+                "targetAbi": "12.4.0.0",
+                "sourceUrl": "https://github.com/LakshyaTMehta/jellyfin-plugin-ytmusic/releases/download/v1.1.0.0/ytmusic_1.1.0.0.zip",
+                "checksum": "95abaf1954132d994f8188ec28c3881c",
+                "timestamp": "2026-11-27T17:36:09Z"
+            }
+        ]
+    }
+]
