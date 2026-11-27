@@ -15,6 +15,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<CookieStore>();
         serviceCollection.AddSingleton<LibraryIndex>();
+        serviceCollection.AddSingleton<LibraryRefresher>();
         serviceCollection.AddSingleton<YtDlpClient>();
         serviceCollection.AddSingleton<DownloadManager>();
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<DownloadManager>());

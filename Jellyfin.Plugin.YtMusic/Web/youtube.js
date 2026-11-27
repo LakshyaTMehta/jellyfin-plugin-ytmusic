@@ -3,7 +3,7 @@
 
 const PLUGIN_ID = '7e846afc-8679-4ea4-802c-20adf1d6b7fd';
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const ACTIVE_STATES = ['Queued', 'Downloading', 'Processing'];
+const ACTIVE_STATES = ['Queued', 'Downloading', 'Processing', 'Adding'];
 const POLL_MS = 2000;
 
 function el(tag, className, text) {
@@ -163,6 +163,9 @@ export default function (view) {
         } else if (job && job.State === 'Processing') {
             button.textContent = 'Saving…';
             button.disabled = true;
+        } else if (job && job.State === 'Adding') {
+            button.textContent = 'Adding to library…';
+            button.disabled = true;
         } else if (job && job.State === 'Queued') {
             button.textContent = 'Queued';
             button.disabled = true;
@@ -297,7 +300,14 @@ export default function (view) {
             case 'Queued': return 'Queued';
             case 'Downloading': return `Downloading… ${Math.round(job.Percent)}%`;
             case 'Processing': return 'Converting and tagging…';
-            case 'Done': return job.FilePath ? `Saved: ${job.FilePath}` : 'In library';
+            case 'Adding': return 'Adding to Jellyfin…';
+            case 'Done':
+                if (!job.FilePath) {
+                    return 'In library';
+                }
+                return job.InJellyfin
+                    ? `In Jellyfin · ${job.FilePath}`
+                    : `Saved: ${job.FilePath} (Jellyfin will pick it up on its next scan)`;
             case 'Failed': return job.Error || 'Failed';
             default: return job.State;
         }
@@ -317,7 +327,7 @@ export default function (view) {
             const main = el('div', 'ytm-job-main');
             main.appendChild(el('div', 'ytm-job-title', job.Title));
             main.appendChild(el('div', 'ytm-job-state', stateText(job)));
-            if (job.State === 'Downloading' || job.State === 'Processing') {
+            if (job.State === 'Downloading' || job.State === 'Processing' || job.State === 'Adding') {
                 const bar = el('div', 'ytm-bar');
                 const fill = el('span');
                 fill.style.width = `${Math.min(100, Math.max(0, job.Percent))}%`;
@@ -325,9 +335,30 @@ export default function (view) {
                 main.appendChild(bar);
             }
             item.appendChild(main);
+            if (job.State === 'Done' && job.FilePath) {
+                const refresh = el('button', 'emby-button ytm-job-refresh', job.InJellyfin ? 'Refresh in Jellyfin' : 'Add to Jellyfin now');
+                refresh.type = 'button';
+                refresh.setAttribute('is', 'emby-button');
+                refresh.addEventListener('click', () => refreshJob(job, refresh));
+                item.appendChild(refresh);
+            }
             fragment.appendChild(item);
         });
         jobsList.replaceChildren(fragment);
+    }
+
+    async function refreshJob(job, button) {
+        button.disabled = true;
+        button.textContent = 'Adding…';
+        try {
+            const updated = await api('POST', `YtMusic/Jobs/${job.Id}/Refresh`);
+            showNotice(updated.InJellyfin
+                ? `"${updated.Title}" is in Jellyfin.`
+                : `Couldn't add "${updated.Title}" directly; is the library folder inside a Jellyfin Music library?`, !updated.InJellyfin);
+        } catch (err) {
+            showNotice(await errorMessage(err), true);
+        }
+        refreshJobs();
     }
 
     function updateCardButtons() {

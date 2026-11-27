@@ -25,6 +25,7 @@ public sealed class DownloadManager : BackgroundService
     private readonly ConcurrentDictionary<Guid, DownloadJob> _jobs = new();
     private readonly YtDlpClient _client;
     private readonly LibraryIndex _index;
+    private readonly LibraryRefresher _refresher;
     private readonly ILibraryMonitor _libraryMonitor;
     private readonly IApplicationPaths _paths;
     private readonly ILogger<DownloadManager> _logger;
@@ -34,13 +35,15 @@ public sealed class DownloadManager : BackgroundService
     /// </summary>
     /// <param name="client">The yt-dlp client.</param>
     /// <param name="index">The library index.</param>
+    /// <param name="refresher">Adds downloads to Jellyfin.</param>
     /// <param name="libraryMonitor">Jellyfin's library monitor.</param>
     /// <param name="paths">The application paths.</param>
     /// <param name="logger">The logger.</param>
-    public DownloadManager(YtDlpClient client, LibraryIndex index, ILibraryMonitor libraryMonitor, IApplicationPaths paths, ILogger<DownloadManager> logger)
+    public DownloadManager(YtDlpClient client, LibraryIndex index, LibraryRefresher refresher, ILibraryMonitor libraryMonitor, IApplicationPaths paths, ILogger<DownloadManager> logger)
     {
         _client = client;
         _index = index;
+        _refresher = refresher;
         _libraryMonitor = libraryMonitor;
         _paths = paths;
         _logger = logger;
@@ -65,7 +68,7 @@ public sealed class DownloadManager : BackgroundService
             throw new ArgumentException("Not a YouTube video id.", nameof(videoId));
         }
 
-        var active = _jobs.Values.FirstOrDefault(j => j.VideoId == videoId && j.State is JobState.Queued or JobState.Downloading or JobState.Processing);
+        var active = _jobs.Values.FirstOrDefault(j => j.VideoId == videoId && j.State is JobState.Queued or JobState.Downloading or JobState.Processing or JobState.Adding);
         if (active is not null)
         {
             return active;
@@ -122,12 +125,12 @@ public sealed class DownloadManager : BackgroundService
             var file = await _client.DownloadAsync(job.VideoId, libraryPath, tempPath, progress, cancellationToken).ConfigureAwait(false);
             job.FilePath = file;
             job.Percent = 100;
-            job.State = JobState.Done;
             _index.Add(job.VideoId);
-
-            // Picks the new file up without a full library scan.
-            _libraryMonitor.ReportFileSystemChanged(file);
             _logger.LogInformation("Downloaded {VideoId} to {Path}", job.VideoId, file);
+
+            job.State = JobState.Adding;
+            job.InJellyfin = await AddToJellyfinAsync(file, cancellationToken).ConfigureAwait(false);
+            job.State = JobState.Done;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -141,6 +144,52 @@ public sealed class DownloadManager : BackgroundService
         {
             Fail(job, "Can't write to the library folder: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Adds a finished download to Jellyfin again, for the Downloads tab's "Refresh in Jellyfin".
+    /// </summary>
+    /// <param name="jobId">The job id.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The job, or <c>null</c> if there's no finished job with a file for that id.</returns>
+    public async Task<DownloadJob?> RefreshAsync(Guid jobId, CancellationToken cancellationToken)
+    {
+        if (!_jobs.TryGetValue(jobId, out var job) || job.State != JobState.Done || job.FilePath is null || !File.Exists(job.FilePath))
+        {
+            return null;
+        }
+
+        job.State = JobState.Adding;
+        try
+        {
+            job.InJellyfin = await AddToJellyfinAsync(job.FilePath, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            job.State = JobState.Done;
+        }
+
+        return job;
+    }
+
+    private async Task<bool> AddToJellyfinAsync(string file, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await _refresher.AddAsync(file, cancellationToken).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A failed refresh must not lose the download; the monitor fallback below still runs.
+            _logger.LogWarning(ex, "Couldn't add {Path} to Jellyfin directly", file);
+        }
+
+        // Fall back to the library monitor, which picks the file up after its delay.
+        _libraryMonitor.ReportFileSystemChanged(file);
+        return false;
     }
 
     private void Fail(DownloadJob job, string message)

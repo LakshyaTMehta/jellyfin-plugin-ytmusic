@@ -151,6 +151,21 @@ public sealed class YtMusicController : ControllerBase
     public ActionResult<IReadOnlyList<DownloadJob>> Jobs() => Ok(_downloads.Jobs);
 
     /// <summary>
+    /// Adds a finished download to Jellyfin's library now, refreshing only its folder.
+    /// </summary>
+    /// <param name="jobId">The job id.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The job.</returns>
+    [HttpPost("Jobs/{jobId}/Refresh")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DownloadJob>> RefreshJob([FromRoute] Guid jobId, CancellationToken cancellationToken)
+    {
+        var job = await _downloads.RefreshAsync(jobId, cancellationToken).ConfigureAwait(false);
+        return job is null ? NotFound("No finished download with a file for that job.") : job;
+    }
+
+    /// <summary>
     /// Reports whether yt-dlp, the library folder and cookies are ready.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>

@@ -23,6 +23,11 @@ public enum JobState
     Processing,
 
     /// <summary>
+    /// Saved; adding the song to Jellyfin's library.
+    /// </summary>
+    Adding,
+
+    /// <summary>
     /// Saved into the library.
     /// </summary>
     Done,
@@ -92,6 +97,12 @@ public sealed class DownloadJob
     /// Gets or sets the saved file path once done.
     /// </summary>
     public string? FilePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the song is in Jellyfin's library yet.
+    /// When <c>false</c> after <see cref="JobState.Done"/>, Jellyfin picks it up on its next scan.
+    /// </summary>
+    public bool InJellyfin { get; set; }
 
     /// <summary>
     /// Gets or sets the error message if the job failed.
