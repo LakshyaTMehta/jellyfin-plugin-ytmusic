@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>YouTube</title>
+</head>
+<body>
+    <div id="ytMusicPage" data-role="page" class="page type-interior pluginConfigurationPage ytm-page" data-require="emby-input,emby-button,emby-select" data-controller="__plugin/ytmusic.js">
+        <div data-role="content">
+            <div class="content-primary">
+                <h2 class="sectionTitle">YouTube</h2>
+
+                <div class="ytm-tabs" role="tablist">
+                    <button type="button" class="ytm-tab ytm-tab-active" role="tab" data-tab="search" aria-selected="true">Search</button>
+                    <button type="button" class="ytm-tab" role="tab" data-tab="downloads" aria-selected="false">Downloads <span class="ytm-badge" hidden></span></button>
+                    <button type="button" class="ytm-tab" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+                </div>
+
+                <p class="ytm-notice" hidden></p>
+
+                <section class="ytm-panel" data-panel="search">
+                    <div class="ytm-player" hidden>
+                        <div class="ytm-player-frame"></div>
+                        <div class="ytm-player-bar">
+                            <span class="ytm-player-title"></span>
+                            <button type="button" is="emby-button" class="emby-button ytm-player-close">Close</button>
+                        </div>
+                    </div>
+
+                    <form class="ytm-search">
+                        <input type="search" is="emby-input" class="ytm-query" placeholder="Search YouTube, or paste a video or playlist link" autocomplete="off" maxlength="500" required>
+                        <button type="submit" is="emby-button" class="raised button-submit emby-button">Search</button>
+                    </form>
+
+                    <p class="ytm-status" hidden></p>
+                    <div class="ytm-grid"></div>
+                    <div class="ytm-more" hidden>
+                        <button type="button" is="emby-button" class="raised emby-button ytm-more-button">Load more</button>
+                    </div>
+                </section>
+
+                <section class="ytm-panel" data-panel="downloads" hidden>
+                    <p class="ytm-empty">Nothing downloaded yet. Use Search to find something.</p>
+                    <ul class="ytm-jobs"></ul>
+                </section>
+
+                <section class="ytm-panel" data-panel="settings" hidden>
+                    <div class="ytm-health"></div>
+
+                    <form class="ytm-settings">
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ytmLibraryPath">Library folder</label>
+                            <input id="ytmLibraryPath" name="LibraryPath" type="text" is="emby-input" required>
+                            <div class="fieldDescription">Downloads are saved here as <code>Artist/Title [id].ext</code>. Use a folder inside one of your Jellyfin music libraries, writable by the Jellyfin user.</div>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="ytmAudioFormat">Audio format</label>
+                            <select id="ytmAudioFormat" name="AudioFormat" is="emby-select" class="emby-select-withcolor emby-select">
+                                <option value="Opus">Opus (best quality for size)</option>
+                                <option value="M4a">M4A / AAC</option>
+                                <option value="Mp3">MP3 (most compatible)</option>
+                            </select>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ytmResultsPerPage">Results per page</label>
+                            <input id="ytmResultsPerPage" name="ResultsPerPage" type="number" is="emby-input" min="5" max="50">
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ytmYtDlpPath">yt-dlp executable</label>
+                            <input id="ytmYtDlpPath" name="YtDlpPath" type="text" is="emby-input">
+                            <div class="fieldDescription">A name found on Jellyfin's PATH, or a full path.</div>
+                        </div>
+                        <button type="submit" is="emby-button" class="raised button-submit block emby-button">Save</button>
+                    </form>
+
+                    <form class="ytm-cookies">
+                        <h3 class="sectionTitle">YouTube cookies (optional)</h3>
+                        <p class="fieldDescription">Only needed when YouTube asks the server to sign in or blocks it as a bot. Export cookies for youtube.com from a browser where you're signed in, in Netscape <code>cookies.txt</code> format, and paste them here. They're stored privately on the server, not in the plugin settings.</p>
+                        <textarea class="ytm-cookies-text emby-textarea" rows="5" spellcheck="false" placeholder="# Netscape HTTP Cookie File"></textarea>
+                        <div class="ytm-row">
+                            <button type="submit" is="emby-button" class="raised emby-button">Save cookies</button>
+                            <button type="button" is="emby-button" class="emby-button ytm-cookies-delete">Remove cookies</button>
+                        </div>
+                    </form>
+                </section>
+            </div>
+        </div>
+
+        <style>
+            .ytm-page .content-primary { max-width: 1200px; }
+            .ytm-tabs { display: flex; gap: .5em; margin: 0 0 1em; flex-wrap: wrap; }
+            .ytm-tab { background: transparent; color: inherit; border: 0; border-bottom: 2px solid transparent; padding: .5em 1em; font: inherit; cursor: pointer; opacity: .75; }
+            .ytm-tab-active { border-bottom-color: currentColor; opacity: 1; }
+            .ytm-badge { display: inline-block; min-width: 1.4em; padding: 0 .35em; border-radius: 1em; background: #00a4dc; color: #fff; font-size: .8em; text-align: center; }
+            .ytm-notice { padding: .75em 1em; border-radius: .3em; background: rgba(255, 180, 0, .15); }
+            .ytm-notice-error { background: rgba(220, 50, 50, .2); }
+            .ytm-search { display: flex; gap: .5em; align-items: center; margin-bottom: 1em; }
+            .ytm-search .ytm-query { flex: 1 1 auto; min-width: 0; }
+            .ytm-search .emby-button { margin: 0; flex: 0 0 auto; }
+            .ytm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 1em; }
+            .ytm-card { display: flex; flex-direction: column; border-radius: .4em; overflow: hidden; background: rgba(128, 128, 128, .12); }
+            .ytm-thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; background: #000; cursor: pointer; }
+            .ytm-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+            .ytm-thumb .ytm-length { position: absolute; right: .4em; bottom: .4em; padding: .1em .35em; border-radius: .2em; background: rgba(0, 0, 0, .8); color: #fff; font-size: .8em; }
+            .ytm-thumb .ytm-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2.5em; color: #fff; opacity: 0; transition: opacity .15s; text-shadow: 0 0 .3em #000; }
+            .ytm-thumb:hover .ytm-play, .ytm-thumb:focus-visible .ytm-play { opacity: 1; }
+            .ytm-card-body { display: flex; flex-direction: column; gap: .35em; padding: .6em .7em .7em; flex: 1; }
+            .ytm-card-title { font-weight: 600; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+            .ytm-card-sub { opacity: .7; font-size: .9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .ytm-card-actions { margin-top: auto; padding-top: .3em; }
+            .ytm-card-actions .emby-button { margin: 0; width: 100%; }
+            .ytm-card-playlist { outline: 2px solid rgba(0, 164, 220, .5); }
+            .ytm-player { margin-bottom: 1em; }
+            .ytm-player-frame { position: relative; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; background: #000; }
+            .ytm-player-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+            .ytm-player-bar { display: flex; gap: 1em; align-items: center; max-width: 960px; margin-top: .4em; }
+            .ytm-player-title { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+            .ytm-more { text-align: center; margin: 1.5em 0; }
+            .ytm-jobs { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .6em; }
+            .ytm-job { display: flex; gap: .8em; align-items: center; padding: .5em; border-radius: .3em; background: rgba(128, 128, 128, .12); }
+            .ytm-job img { width: 120px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .2em; flex: 0 0 auto; }
+            .ytm-job-main { flex: 1; min-width: 0; }
+            .ytm-job-title { font-weight: 600; overflow-wrap: anywhere; }
+            .ytm-job-state { font-size: .9em; opacity: .8; overflow-wrap: anywhere; }
+            .ytm-job-failed .ytm-job-state { color: #ff6b6b; opacity: 1; }
+            .ytm-bar { height: 4px; margin-top: .35em; border-radius: 2px; background: rgba(128, 128, 128, .3); overflow: hidden; }
+            .ytm-bar > span { display: block; height: 100%; width: 0; background: #00a4dc; transition: width .3s; }
+            .ytm-health { margin-bottom: 1.5em; line-height: 1.7; }
+            .ytm-cookies { margin-top: 2em; }
+            .ytm-cookies-text { width: 100%; box-sizing: border-box; font-family: monospace; font-size: .85em; }
+            .ytm-row { display: flex; gap: .5em; flex-wrap: wrap; margin-top: .5em; }
+            .ytm-row .emby-button { margin: 0; }
+            @media (max-width: 600px) {
+                .ytm-job img { width: 80px; }
+                .ytm-search { flex-wrap: wrap; }
+                .ytm-search .emby-button { width: 100%; }
+            }
+        </style>
+    </div>
+</body>
+</html>
