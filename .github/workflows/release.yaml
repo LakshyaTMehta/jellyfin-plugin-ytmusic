@@ -1,0 +1,75 @@
+name: '🚀 Release Plugin'
+
+# Push a tag matching build.yaml's version (e.g. v1.1.0.0) to publish it:
+# the plugin zip is attached to a GitHub release and listed in manifest.json,
+# the repository URL Jellyfin servers add under Dashboard → Plugins → Repositories.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Check the tag matches build.yaml
+        run: |
+          version="$(sed -nE 's/^version: *"?([^"]+)"?$/\1/p' build.yaml)"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} doesn't match build.yaml version ${version}"
+            exit 1
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Install jprm
+        run: pipx install jprm
+
+      - name: Build plugin zip
+        run: |
+          mkdir -p artifacts
+          zip="$(jprm --verbosity=info plugin build . --output=artifacts --version="${VERSION}" | tail -n 1)"
+          test -f "${zip}"
+          echo "ZIP=${zip}" >> "$GITHUB_ENV"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jq -r '.changelog' "${ZIP}.meta.json" > notes.md
+          gh release create "${GITHUB_REF_NAME}" "${ZIP}" \
+            --verify-tag --title "${VERSION}" --notes-file notes.md
+
+      - name: Add the release to manifest.json
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git fetch origin "${DEFAULT_BRANCH}"
+          git checkout "${DEFAULT_BRANCH}"
+          git reset --hard "origin/${DEFAULT_BRANCH}"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$(basename "${ZIP}")"
+          jprm repo add --plugin-url="${url}" . "${ZIP}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add manifest.json
+          git commit -m "manifest: add ${VERSION}"
+          git push origin "${DEFAULT_BRANCH}"

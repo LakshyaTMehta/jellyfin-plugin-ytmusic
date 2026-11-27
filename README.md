@@ -35,6 +35,20 @@ Cookies are stored in Jellyfin's data folder (`<data>/ytmusic/cookies.txt`, mode
 
 ## Install
 
+### From the plugin repository (recommended)
+
+1. In Jellyfin, open **Dashboard → Plugins → Repositories** (or the **Repositories** tab in **Catalog**) and add a repository:
+   - **Name:** `YtMusic`
+   - **URL:** `https://raw.githubusercontent.com/LakshyaTMehta/jellyfin-plugin-ytmusic/master/manifest.json`
+2. Open **Catalog**, find **YtMusic** under *General* and install it.
+3. Restart Jellyfin. New versions then show up as updates in the same catalog.
+
+Each version in the repository is built from a tagged commit by this repo's [release workflow](.github/workflows/release.yaml), and is downloaded from its [GitHub release](https://github.com/LakshyaTMehta/jellyfin-plugin-ytmusic/releases) with a checksum.
+
+### From a release zip
+
+Download `ytmusic_<version>.zip` from [Releases](https://github.com/LakshyaTMehta/jellyfin-plugin-ytmusic/releases), unzip it into `<jellyfin-data>/plugins/YtMusic_<version>/`, and restart Jellyfin.
+
 ### From a build
 
 ```sh
@@ -82,7 +96,16 @@ dotnet test
 
 - After changing NuGet dependencies, refresh the Nix lock file with `nix build .#default.fetch-deps && ./result deps.json`.
 - The build treats warnings as errors and runs the StyleCop, Serilog and multithreading analyzers that Jellyfin uses. Please keep it warning-free.
-- Unit tests cover link classification, yt-dlp output parsing, the in-library check and the download arguments.
+- Unit tests cover link classification, yt-dlp output parsing, the in-library check, the folders refreshed for new downloads, and the download arguments.
+
+### Releasing
+
+1. Bump `version` and write the `changelog` in `build.yaml`, and bump `version` in `flake.nix` to match. Commit and push.
+2. Tag the commit with the same version and push the tag:
+   ```sh
+   git tag -a v1.2.0.0 -m "1.2.0.0" && git push origin v1.2.0.0
+   ```
+3. The **Release Plugin** workflow checks that the tag matches `build.yaml`, runs the tests and builds the zip with [jprm](https://github.com/oddstr13/jellyfin-plugin-repository-manager). It then creates the GitHub release and commits the new version to `manifest.json`, so it appears in every Jellyfin server that added the repository.
 
 ### Layout
 
