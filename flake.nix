@@ -35,7 +35,7 @@
               "guid": "7e846afc-8679-4ea4-802c-20adf1d6b7fd",
               "name": "YtMusic",
               "overview": "YouTube search, player and downloader",
-              "owner": "jellyfin",
+              "owner": "LakshyaTMehta",
               "targetAbi": "12.4.0.0",
               "timestamp": "1970-01-01T00:00:00Z",
               "version": "${version}",

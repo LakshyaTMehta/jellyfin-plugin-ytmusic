@@ -51,7 +51,7 @@ The flake builds the plugin folder as Jellyfin expects it:
 
 ```nix
 # flake input
-inputs.jellyfin-plugin-ytmusic.url = "github:<owner>/jellyfin-plugin-ytmusic";
+inputs.jellyfin-plugin-ytmusic.url = "github:LakshyaTMehta/jellyfin-plugin-ytmusic";
 
 # in a NixOS module
 { inputs, pkgs, ... }:

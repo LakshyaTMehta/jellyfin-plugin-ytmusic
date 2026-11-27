@@ -11,7 +11,7 @@ description: >
   embedded player, and download the audio (via yt-dlp) straight into a music
   library so it appears on every Jellyfin client.
 category: "General"
-owner: "jellyfin"
+owner: "LakshyaTMehta"
 artifacts:
 - "Jellyfin.Plugin.YtMusic.dll"
 changelog: >
