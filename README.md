@@ -7,7 +7,7 @@ Search all of YouTube from inside Jellyfin, play results in an embedded player, 
 - **Search YouTube**: anything, not only music. Results are thumbnail cards with title, channel and duration, with "Load more" for further pages.
 - **Paste a link**: a video (`youtube.com/watch`, `youtu.be`, `music.youtube.com`, Shorts) or a playlist. Playlists get a **Download all** button.
 - **Embedded player**: click a card to play it with YouTube's privacy-enhanced embed (`youtube-nocookie.com`).
-- **Download to library**: the audio is extracted with [yt-dlp](https://github.com/yt-dlp/yt-dlp), tagged (title, artist, date), given square cover art and saved as `Artist/Title [videoId].opus` (or m4a/mp3). Jellyfin picks it up automatically.
+- **Download to library**: the audio is extracted with [yt-dlp](https://github.com/yt-dlp/yt-dlp), tagged (title, artist, date), given square cover art and saved as `Artist/Title [videoId].opus` (or m4a/mp3). The plugin then refreshes only that song's folder, so it appears in Jellyfin within a second, without a library scan.
 - **Downloads tab**: live progress and clear error messages. Videos already downloaded are marked **In library**.
 
 ## Requirements
@@ -39,8 +39,8 @@ Cookies are stored in Jellyfin's data folder (`<data>/ytmusic/cookies.txt`, mode
 
 ```sh
 dotnet build -c Release Jellyfin.Plugin.YtMusic
-mkdir -p <jellyfin-data>/plugins/YtMusic_1.0.0.0
-cp Jellyfin.Plugin.YtMusic/bin/Release/net10.0/Jellyfin.Plugin.YtMusic.dll <jellyfin-data>/plugins/YtMusic_1.0.0.0/
+mkdir -p <jellyfin-data>/plugins/YtMusic_1.1.0.0
+cp Jellyfin.Plugin.YtMusic/bin/Release/net10.0/Jellyfin.Plugin.YtMusic.dll <jellyfin-data>/plugins/YtMusic_1.1.0.0/
 ```
 
 Then restart Jellyfin.
@@ -54,13 +54,21 @@ The flake builds the plugin folder as Jellyfin expects it:
 inputs.jellyfin-plugin-ytmusic.url = "github:LakshyaTMehta/jellyfin-plugin-ytmusic";
 
 # in a NixOS module
-{ inputs, pkgs, ... }:
-let plugin = inputs.jellyfin-plugin-ytmusic.packages.${pkgs.stdenv.hostPlatform.system}.default;
+{ config, inputs, lib, pkgs, ... }:
+let
+  plugin = inputs.jellyfin-plugin-ytmusic.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  dir = "YtMusic_${plugin.version}";
 in {
-  systemd.tmpfiles.rules = [
-    "L+ /var/lib/jellyfin/plugins/YtMusic_1.0.0.0 - - - - ${plugin}/YtMusic_1.0.0.0"
-  ];
-  systemd.services.jellyfin.path = [ pkgs.yt-dlp ];
+  systemd.services.jellyfin = {
+    path = [ pkgs.yt-dlp ];
+    # Copied rather than symlinked: Jellyfin writes to the plugin's meta.json.
+    preStart = lib.mkAfter ''
+      plugins='${config.services.jellyfin.dataDir}/plugins'
+      mkdir -p "$plugins"
+      rm -rf "$plugins"/YtMusic_*
+      cp -r --no-preserve=mode,ownership '${plugin}/${dir}' "$plugins/${dir}"
+    '';
+  };
 }
 ```
 
@@ -83,7 +91,8 @@ dotnet test
 | `Api/YtMusicController.cs` | REST API under `/YtMusic` (search, download, jobs, status, cookies) |
 | `Services/YtDlpClient.cs` | Runs yt-dlp (argument list, no shell, timeouts) |
 | `Services/LinkClassifier.cs` | Tells links from search text; validates every id before it reaches yt-dlp |
-| `Services/DownloadManager.cs` | Background download queue; notifies Jellyfin of new files |
+| `Services/DownloadManager.cs` | Background download queue |
+| `Services/LibraryRefresher.cs` | Adds each download to Jellyfin by refreshing only the folders on its path |
 | `Services/LibraryIndex.cs` | "Already in library" check from `[videoId]` file names |
 | `Web/youtube.html`, `Web/youtube.js` | The page (plain DOM, no frameworks) |
 

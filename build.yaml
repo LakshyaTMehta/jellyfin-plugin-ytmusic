@@ -1,7 +1,7 @@
 ---
 name: "YtMusic"
 guid: "7e846afc-8679-4ea4-802c-20adf1d6b7fd"
-version: "1.0.0.0"
+version: "1.1.0.0"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Search YouTube, play it embedded and download audio into your library"
@@ -15,4 +15,6 @@ owner: "LakshyaTMehta"
 artifacts:
 - "Jellyfin.Plugin.YtMusic.dll"
 changelog: >
-  Initial release.
+  Add downloads to Jellyfin right away by refreshing only the song's folder,
+  instead of waiting for the library monitor, and add "Refresh in Jellyfin" to
+  finished downloads.
